@@ -21,7 +21,7 @@ const ERRO_LINK = /[#&]error/.test(HASH0)
 const iTok = HASH0.search(/#(access_token|error|code)=/);
 if(iTok > 0) try { history.replaceState(null, "", location.pathname + location.search + HASH0.slice(iTok)); } catch(e){}
 // identificação da loja (Decreto 7.962/2013)
-const LOJA_ID = "Ariéli Nazário · CPF 113.881.769-47 · Criciúma/SC · WhatsApp (48) 99124-5814 · Instagram @nazacamisas";
+const LOJA_ID = "Ariéli Nazário · CPF __CPF__ · Criciúma/SC · WhatsApp (48) 99124-5814 · Instagram @nazacamisas";
 if(!window.supabase || !window.supabase.createClient){
   console.warn("Supabase não carregou; loja online desativada.");
   const ta = document.getElementById("topActs");
@@ -849,4 +849,50 @@ sb.auth.onAuthStateChange((ev, session) => {
   else rota();
 })();
 window.addEventListener("hashchange", rota);
+
+/* ---------- contador de acessos (dado próprio, sem serviço de terceiro) ---------- */
+(() => {
+  let vid = "";
+  try { vid = localStorage.getItem("naza_vid") || ""; } catch(e){}
+  if(vid.length < 8){
+    vid = (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).slice(0, 24);
+    try { localStorage.setItem("naza_vid", vid); } catch(e){}
+  }
+  const aparelho = (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || innerWidth <= 700) ? "celular" : "computador";
+  const deOnde = () => {
+    try {
+      const u = new URLSearchParams(location.search).get("utm_source");
+      if(u) return u.toLowerCase().slice(0, 40);
+      if(!document.referrer) return "direto";
+      const h = new URL(document.referrer).hostname.replace(/^www\./, "").toLowerCase();
+      if(h === location.hostname) return "interno";
+      if(/instagram/.test(h)) return "instagram";
+      if(/whatsapp|wa\.me|w\.app/.test(h)) return "whatsapp";
+      if(/facebook|fb\./.test(h)) return "facebook";
+      if(/google/.test(h)) return "google";
+      if(/tiktok/.test(h)) return "tiktok";
+      if(/youtube|youtu\.be/.test(h)) return "youtube";
+      if(/bing|duckduckgo|yahoo/.test(h)) return "busca";
+      return h.slice(0, 40);
+    } catch(e){ return "direto"; }
+  };
+  const origem = deOnde();
+  const pagina = () => {
+    const h = (location.hash || "").replace(/^#/, "").split(/[?&]/)[0];
+    if(!h || /^(access_token|error|code|type)=/.test(h)) return "inicio";
+    return h.slice(0, 60);
+  };
+  let ultima = "", t = null;
+  const marca = () => {
+    const p = pagina();
+    if(p === ultima) return;
+    ultima = p;
+    try {
+      sb.rpc("registrar_visita", { p_sessao: vid, p_pagina: p, p_origem: origem, p_dispositivo: aparelho })
+        .then(() => {}, () => {});
+    } catch(e){}
+  };
+  addEventListener("hashchange", () => { clearTimeout(t); t = setTimeout(marca, 700); });
+  setTimeout(marca, 1200);
+})();
 })();
